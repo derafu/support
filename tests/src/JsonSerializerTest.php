@@ -135,4 +135,23 @@ final class JsonSerializerTest extends TestCase
 
         JsonSerializer::serialize([[[1]]], null, 2);
     }
+
+    #[Test]
+    public function shouldEncodeUpToADepthOf512ByDefault(): void
+    {
+        $value = 1;
+        for ($level = 0; $level < 512; $level++) {
+            $value = [$value];
+        }
+        $this->assertStringStartsWith('[', JsonSerializer::serialize($value));
+
+        $this->expectException(JsonException::class);
+        JsonSerializer::serialize([$value]);
+    }
+
+    #[Test]
+    public function shouldNotEscapeTheTagsWithTheDefaultFlags(): void
+    {
+        $this->assertSame('"<b>"', JsonSerializer::serialize('<b>'));
+    }
 }

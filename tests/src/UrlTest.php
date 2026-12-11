@@ -200,6 +200,7 @@ final class UrlTest extends TestCase
         $this->assertTrue(Url::pathStartsWith('/API/Index', '/api', caseSensitive: false));
         $this->assertTrue(Url::pathStartsWith('/api/index', '/API', caseSensitive: false));
         $this->assertTrue(Url::pathStartsWith('/ÁRBOL/x', '/árbol', caseSensitive: false));
+        $this->assertTrue(Url::pathStartsWith('/árbol/x', '/ÁRBOL', caseSensitive: false));
         $this->assertTrue(Url::pathStartsWith('/API/index', '/', caseSensitive: false));
 
         // Ignoring the case does not ignore the boundary of the segments.

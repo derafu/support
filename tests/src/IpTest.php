@@ -107,6 +107,8 @@ final class IpTest extends TestCase
             'ipv6 in brackets with port' => ['[2001:db8::1]:443', '2001:db8::1'],
             'ipv6 in brackets with a bad port' => ['[2001:db8::1]:x', null],
             'ipv6 in brackets with something else' => ['[2001:db8::1]x', null],
+            'ipv6 in brackets with something else that ends in a port' => ['[2001:db8::1]x80', null],
+            'ipv6 in brackets with a port of one digit' => ['[2001:db8::1]:8', '2001:db8::1'],
             'ipv6 with an open bracket' => ['[2001:db8::1', null],
             'ipv6 with zone' => ['fe80::1%eth0', 'fe80::1'],
             'ipv6 in brackets with zone and port' => ['[fe80::1%eth0]:80', 'fe80::1'],

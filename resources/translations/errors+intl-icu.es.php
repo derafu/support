@@ -14,12 +14,10 @@ return [
     // Csv.
     'Failed to convert the CSV content from {encoding} to UTF-8.' =>
         'No se pudo convertir el contenido CSV de {encoding} a UTF-8.',
+    'Failed to convert the CSV content from UTF-8 to {encoding}.' =>
+        'No se pudo convertir el contenido CSV de UTF-8 a {encoding}.',
     'Failed to parse CSV content: {error}' =>
         'No se pudo interpretar el contenido CSV: {error}',
-    'Cannot read file: {file}' =>
-        'No se puede leer el archivo: {file}',
-    'Failed to read file: {file}' =>
-        'No se pudo leer el archivo: {file}',
     'Cannot use directory: {directory}' =>
         'No se puede usar el directorio: {directory}',
     'Failed to write CSV file: {file}' =>
@@ -28,16 +26,6 @@ return [
         'No se pudo generar el CSV: {error}',
     'Headers have already been sent.' =>
         'Los encabezados ya fueron enviados.',
-
-    // Date.
-    'Invalid date: {year}-{month}-{day}.' =>
-        'Fecha inválida: {year}-{month}-{day}.',
-    'Invalid month in period: {period}' =>
-        'Mes inválido en el período: {period}',
-    'Invalid date string: {date}. {error}' =>
-        'Texto de fecha inválido: {date}. {error}',
-    'Invalid time unit: {unit}' =>
-        'Unidad de tiempo inválida: {unit}',
 
     // Factory and Hydrator.
     'Created instance of {class} does not match expected type {expectedType}.' =>
@@ -68,4 +56,6 @@ return [
         'Estilo de marcador no soportado: {style}.',
     'Length must be at least 1.' =>
         'El largo debe ser al menos 1.',
+    'The text can not be padded: {error}' =>
+        'No se puede rellenar el texto: {error}',
 ];

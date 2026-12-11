@@ -77,6 +77,15 @@ class ObjTest extends TestCase
     }
 
     #[Test]
+    public function shouldCheckOnlyThePublicPropertiesByDefault(): void
+    {
+        $object = new TestVisibilityPropertiesClass();
+
+        $this->assertTrue(Obj::hasProperty($object, 'publicProp'));
+        $this->assertFalse(Obj::hasProperty($object, 'privateProp'));
+    }
+
+    #[Test]
     #[DataProvider('providePropertyTestData')]
     public function shouldCheckPropertyExistence(
         object $object,

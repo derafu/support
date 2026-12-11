@@ -23,6 +23,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use stdClass;
 use Stringable;
+use ValueError;
 
 #[CoversClass(Str::class)]
 #[CoversClass(Encoding::class)]
@@ -608,6 +609,10 @@ class StrTest extends TestCase
             'multibyte counts characters' => ['ñu', 4, '*', STR_PAD_LEFT, '**ñu'],
             'already long enough' => ['abcd', 3, '-', STR_PAD_RIGHT, 'abcd'],
             'same length' => ['abc', 3, '-', STR_PAD_LEFT, 'abc'],
+            'a pad of two characters to the right' => ['x', 5, 'ab', STR_PAD_RIGHT, 'xabab'],
+            'a pad of two characters to the left' => ['x', 5, 'ab', STR_PAD_LEFT, 'ababx'],
+            'a pad of two characters on both sides' => ['x', 6, 'ab', STR_PAD_BOTH, 'abxaba'],
+            'a multibyte pad on both sides' => ['ñu', 6, '·', STR_PAD_BOTH, '··ñu··'],
         ];
     }
 
@@ -623,6 +628,32 @@ class StrTest extends TestCase
     public function shouldPadWithSpacesToTheRightByDefault(): void
     {
         $this->assertSame('ab   ', Str::pad('ab', 5));
+    }
+
+    /**
+     * @return array<string, array{string, int, string|null, string}>
+     */
+    public static function provideInvalidPadData(): array
+    {
+        return [
+            'an empty pad' => ['', STR_PAD_RIGHT, null, 'mb_str_pad(): Argument #3 ($pad_string) must not be empty'],
+            'a pad type that does not exist' => ['-', 9, null, 'mb_str_pad(): Argument #4 ($pad_type) must be STR_PAD_LEFT, STR_PAD_RIGHT, or STR_PAD_BOTH'],
+            'an encoding that does not exist' => ['-', STR_PAD_RIGHT, 'NOPE', 'mb_str_pad(): Argument #5 ($encoding) must be a valid encoding, "NOPE" given'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideInvalidPadData')]
+    public function shouldNotPadWithAnInvalidArgument(string $padStr, int $padType, ?string $encoding, string $error): void
+    {
+        try {
+            Str::pad('x', 5, $padStr, $padType, $encoding);
+            $this->fail('The text was padded.');
+        } catch (TranslatableInvalidArgumentException $e) {
+            $this->assertSame('The text can not be padded: ' . $error, $e->getMessage());
+            $this->assertSame(0, $e->getCode());
+            $this->assertInstanceOf(ValueError::class, $e->getPrevious());
+        }
     }
 
     #[Test]
@@ -652,6 +683,212 @@ class StrTest extends TestCase
         $this->assertSame(['a', 'b,c', 'd'], Str::splitParameters('a, b\\,c ,d'));
         $this->assertSame(['a', 'b;c', 'd'], Str::splitParameters('a;b\\;c;d', ';'));
         $this->assertSame(['only'], Str::splitParameters(' only '));
+    }
+
+    #[Test]
+    public function shouldCutTheLongWordsByDefault(): void
+    {
+        $this->assertSame("abcd\nefgh\nij", Str::wordWrap('abcdefghij', 4));
+    }
+
+    #[Test]
+    public function shouldFormatWithStylesSeparatedBySpaces(): void
+    {
+        $this->assertSame('a b', Str::format('{{ x }} :y', ['x' => 'a', 'y' => 'b'], 'mustache | sql'));
+    }
+
+    #[Test]
+    public function shouldIgnoreTheSpacesAroundTheKeyOfAPythonPlaceholder(): void
+    {
+        $this->assertSame('a', Str::format('%( x )s', ['x' => 'a'], 'python'));
+    }
+
+    #[Test]
+    public function shouldConvertAnUppercaseTextToStudlyCase(): void
+    {
+        $this->assertSame('HelloWorld', Str::studly('HELLO_WORLD'));
+    }
+
+    #[Test]
+    public function shouldSlugAnUppercaseAccentedText(): void
+    {
+        $this->assertSame('arbol-unico', Str::slug('ÁRBOL ÚNICO'));
+    }
+
+    #[Test]
+    public function shouldNotStartOrEndASlugWithTheSeparator(): void
+    {
+        $this->assertSame('hello-world', Str::slug('_hello world_'));
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function provideSpecialSeparatorData(): array
+    {
+        return [
+            'a dot' => ['.', 'hello.world'],
+            'a plus' => ['+', 'hello+world'],
+            'a slash' => ['/', 'hello/world'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideSpecialSeparatorData')]
+    public function shouldSlugWithASeparatorThatIsSpecialInARegularExpression(string $separator, string $expected): void
+    {
+        $this->assertSame($expected, Str::slug('Hello,  World!', $separator));
+    }
+
+    #[Test]
+    public function shouldExtractFromTheStartByDefault(): void
+    {
+        $this->assertSame(
+            ['string' => 'a', 'start' => 1, 'end' => 1, 'length' => 1],
+            Str::extract('[a]', '[', ']')
+        );
+    }
+
+    #[Test]
+    public function shouldSplitParametersWithADelimiterThatIsSpecialInARegularExpression(): void
+    {
+        $this->assertSame(['a', 'b|c', 'd'], Str::splitParameters('a|b\\|c|d', '|'));
+        $this->assertSame(['a\\nb', 'c'], Str::splitParameters('a\\nb.c', '.'));
+    }
+
+    #[Test]
+    public function shouldKeepTheRandomBitsOfTheUuid(): void
+    {
+        // Byte 6 keeps 4 random bits under the version, and byte 8 keeps 6
+        // random bits under the variant. Each one is 0 and 1 in some of 200
+        // UUIDs (that it is not is a chance of 1 in 2^199).
+        $seen = ['version' => [], 'variant' => []];
+        for ($i = 0; $i < 200; $i++) {
+            $uuid = Str::uuid4();
+            $this->assertMatchesRegularExpression(
+                '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/',
+                $uuid
+            );
+            $hex = str_replace('-', '', $uuid);
+            $version = (int) hexdec(substr($hex, 12, 2));
+            $variant = (int) hexdec(substr($hex, 16, 2));
+            for ($bit = 0; $bit < 4; $bit++) {
+                $seen['version'][$bit][($version >> $bit) & 1] = true;
+            }
+            for ($bit = 0; $bit < 6; $bit++) {
+                $seen['variant'][$bit][($variant >> $bit) & 1] = true;
+            }
+        }
+
+        foreach ($seen as $byte => $bits) {
+            foreach ($bits as $bit => $values) {
+                $this->assertCount(2, $values, sprintf('Bit %d of the %s byte is always the same.', $bit, $byte));
+            }
+        }
+    }
+
+    #[Test]
+    public function shouldGenerateARandomStringOfTwelveLettersAndNumbersByDefault(): void
+    {
+        for ($i = 0; $i < 50; $i++) {
+            $result = Str::random();
+            $this->assertMatchesRegularExpression('/^[a-zA-Z0-9]{12}$/', $result);
+            $this->assertMatchesRegularExpression('/[a-z]/', $result);
+            $this->assertMatchesRegularExpression('/[A-Z]/', $result);
+            $this->assertMatchesRegularExpression('/[0-9]/', $result);
+        }
+    }
+
+    #[Test]
+    public function shouldGenerateARandomStringOfOneCharacter(): void
+    {
+        $this->assertMatchesRegularExpression('/^[a-z]$/', Str::random(1, false, false, false));
+    }
+
+    #[Test]
+    public function shouldHaveOneCharacterOfEachSetInARandomString(): void
+    {
+        for ($i = 0; $i < 200; $i++) {
+            $result = Str::random(4, true, true, true);
+            $this->assertMatchesRegularExpression('/[a-z]/', $result);
+            $this->assertMatchesRegularExpression('/[A-Z]/', $result);
+            $this->assertMatchesRegularExpression('/[0-9]/', $result);
+            $this->assertMatchesRegularExpression('/[^a-zA-Z0-9]/', $result);
+        }
+    }
+
+    /**
+     * @return array<string, array{bool, bool, bool, string}>
+     */
+    public static function provideRandomSetData(): array
+    {
+        return [
+            'lowercase' => [false, false, false, 'abcdefghijklmnopqrstuvwxyz'],
+            'uppercase' => [true, false, false, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'],
+            'numbers' => [false, true, false, '0123456789'],
+            'special' => [false, false, true, '!@#$%^&*()_+-=[]{}|;:,.<>?'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('provideRandomSetData')]
+    public function shouldUseEveryCharacterOfTheSetForItsRequiredCharacter(
+        bool $useUppercase,
+        bool $useNumbers,
+        bool $useSpecial,
+        string $set
+    ): void {
+        // With a length of one (lowercase) or two (a lowercase letter and the
+        // other set), the character of the set is the required one. In 3000
+        // strings each character of the set is there (that it is not is a
+        // chance of less than 1 in 10^50).
+        $seen = [];
+        $length = $set === 'abcdefghijklmnopqrstuvwxyz' ? 1 : 2;
+        for ($i = 0; $i < 3000; $i++) {
+            $result = Str::random($length, $useUppercase, $useNumbers, $useSpecial);
+            foreach (str_split($result) as $char) {
+                if (str_contains($set, $char)) {
+                    $seen[$char] = true;
+                }
+            }
+        }
+        ksort($seen, SORT_STRING);
+        $expected = array_fill_keys(str_split($set), true);
+        ksort($expected, SORT_STRING);
+
+        $this->assertSame($expected, $seen);
+    }
+
+    #[Test]
+    public function shouldFillARandomStringWithEveryCharacterOfTheSets(): void
+    {
+        // A character that is twice in a string is there at least once as a
+        // filler, because the required ones are one of each set. In 3000
+        // strings each character is twice in some of them (that it is not is
+        // a chance of less than 1 in 10^40).
+        $sets = 'abcdefghijklmnopqrstuvwxyz'
+            . 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+            . '0123456789'
+            . '!@#$%^&*()_+-=[]{}|;:,.<>?';
+        $twice = [];
+        $firstIsNotLowercase = false;
+        for ($i = 0; $i < 3000; $i++) {
+            $result = Str::random(30, true, true, true);
+            // The digits are integer keys of the array, so they are cast back.
+            foreach (array_count_values(str_split($result)) as $char => $count) {
+                if ($count >= 2) {
+                    $twice[(string) $char] = true;
+                }
+            }
+            $firstIsNotLowercase = $firstIsNotLowercase || !ctype_lower($result[0]);
+        }
+        ksort($twice, SORT_STRING);
+        $expected = array_fill_keys(str_split($sets), true);
+        ksort($expected, SORT_STRING);
+
+        $this->assertSame($expected, $twice);
+        // The required characters are shuffled with the others.
+        $this->assertTrue($firstIsNotLowercase);
     }
 
     // -------------------------------------------------------------------------

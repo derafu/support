@@ -14,10 +14,12 @@ namespace Derafu\TestsSupport\Hydrator;
 
 use Derafu\Support\Hydrator;
 use Derafu\Support\Str;
+use Generator;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use ReflectionException;
 
 #[CoversClass(Hydrator::class)]
 #[CoversClass(Str::class)]
@@ -247,5 +249,18 @@ class HydratorTest extends TestCase
         $this->assertSame(42, $result->intValue);
         $this->assertSame(3.14, $result->floatValue);
         $this->assertTrue($result->boolValue);
+    }
+
+    #[Test]
+    public function shouldKeepTheErrorOfReflectionWhenTheClassCanNotBeCreated(): void
+    {
+        try {
+            // An internal final class can not be created without its constructor.
+            Hydrator::createAndHydrate(Generator::class, []);
+            $this->fail('The instance was created.');
+        } catch (LogicException $e) {
+            $this->assertSame(0, $e->getCode());
+            $this->assertInstanceOf(ReflectionException::class, $e->getPrevious());
+        }
     }
 }

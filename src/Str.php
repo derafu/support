@@ -16,6 +16,7 @@ use Derafu\Array\ArrayPath;
 use Derafu\Translation\Exception\Core\TranslatableRuntimeException as RuntimeException;
 use Derafu\Translation\Exception\Logic\TranslatableInvalidArgumentException as InvalidArgumentException;
 use Stringable;
+use ValueError;
 
 /**
  * String manipulation and utilities class.
@@ -255,15 +256,19 @@ final class Str
     /**
      * Pads a multibyte string to a certain length.
      *
-     * This method works like str_pad but with multibyte support.
+     * It is `mb_str_pad()`: it works like `str_pad()`, counting characters
+     * instead of bytes.
      *
      * @param string $string The string to pad.
      * @param int $length The length to pad to.
      * @param string $padStr The string to pad with.
      * @param int $padType The padding type (STR_PAD_RIGHT, STR_PAD_LEFT, or
      * STR_PAD_BOTH).
-     * @param string|null $encoding The character encoding to use.
+     * @param string|null $encoding The character encoding to use (default: the
+     * internal encoding).
      * @return string The padded string.
+     * @throws InvalidArgumentException If the pad string is empty, the padding
+     * type is not one of the three or the encoding does not exist.
      */
     public static function pad(
         string $string,
@@ -272,30 +277,15 @@ final class Str
         int $padType = STR_PAD_RIGHT,
         ?string $encoding = null
     ): string {
-        $encoding = $encoding ?? mb_internal_encoding();
-        $padBefore = $padType === STR_PAD_BOTH || $padType === STR_PAD_LEFT;
-        $padAfter = $padType === STR_PAD_BOTH || $padType === STR_PAD_RIGHT;
-        $targetLength = $length - mb_strlen($string, $encoding);
-
-        if ($targetLength <= 0) {
-            return $string;
+        try {
+            return mb_str_pad($string, $length, $padStr, $padType, $encoding);
+        } catch (ValueError $e) {
+            throw new InvalidArgumentException(
+                ['The text can not be padded: {error}', 'error' => $e->getMessage()],
+                0,
+                $e
+            );
         }
-
-        $leftPadding = '';
-        $rightPadding = '';
-
-        if ($padBefore && $padAfter) {
-            $leftLength = (int) round(floor($targetLength / 2));
-            $rightLength = (int) round(ceil($targetLength / 2));
-            $leftPadding = str_repeat($padStr, $leftLength);
-            $rightPadding = str_repeat($padStr, $rightLength);
-        } elseif ($padBefore) {
-            $leftPadding = str_repeat($padStr, $targetLength);
-        } else {
-            $rightPadding = str_repeat($padStr, $targetLength);
-        }
-
-        return $leftPadding . $string . $rightPadding;
     }
 
     /**

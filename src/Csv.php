@@ -12,6 +12,8 @@ declare(strict_types=1);
 
 namespace Derafu\Support;
 
+use Derafu\File\Exception\FileException;
+use Derafu\File\File;
 use Derafu\Translation\Exception\Core\TranslatableLogicException as LogicException;
 use Derafu\Translation\Exception\Core\TranslatableRuntimeException as RuntimeException;
 use Derafu\Value\ValueCaster;
@@ -19,6 +21,7 @@ use League\Csv\Exception as CsvException;
 use League\Csv\Reader;
 use League\Csv\Writer;
 use Stringable;
+use ValueError;
 
 /**
  * CSV file manipulation utilities.
@@ -40,7 +43,8 @@ final class Csv
      * @return array<int, list<string>> The records, each one as the list of its
      * fields. They are indexed by their position in the content: empty lines
      * are skipped, so the indexes may have gaps.
-     * @throws RuntimeException If CSV parsing fails.
+     * @throws RuntimeException If the encoding can not be converted or CSV
+     * parsing fails.
      */
     public static function load(
         string $content,
@@ -52,8 +56,15 @@ final class Csv
         try {
             // Convert encoding if needed.
             if ($encoding !== 'UTF-8') {
-                $converted = mb_convert_encoding($content, 'UTF-8', $encoding);
-                $content = $converted === false ? throw new RuntimeException(['Failed to convert the CSV content from {encoding} to UTF-8.', 'encoding' => $encoding]) : $converted;
+                try {
+                    $converted = mb_convert_encoding($content, 'UTF-8', $encoding);
+                } catch (ValueError) {
+                    $converted = false;
+                }
+                if ($converted === false) {
+                    throw new RuntimeException(['Failed to convert the CSV content from {encoding} to UTF-8.', 'encoding' => $encoding]);
+                }
+                $content = $converted;
             }
 
             $csv = Reader::fromString($content);
@@ -90,7 +101,10 @@ final class Csv
      * @return array<int, list<string>> The records, each one as the list of its
      * fields. They are indexed by their position in the content: empty lines
      * are skipped, so the indexes may have gaps.
-     * @throws RuntimeException If file cannot be read or CSV parsing fails.
+     * @throws FileException If the file does not exist, is not a file or can not
+     * be read.
+     * @throws RuntimeException If the encoding can not be converted or CSV
+     * parsing fails.
      */
     public static function read(
         string $file,
@@ -99,14 +113,7 @@ final class Csv
         string $escape = '\\',
         string $encoding = 'UTF-8'
     ): array {
-        if (!is_readable($file)) {
-            throw new RuntimeException(['Cannot read file: {file}', 'file' => $file]);
-        }
-
-        $content = file_get_contents($file);
-        $content = $content === false ? throw new RuntimeException(['Failed to read file: {file}', 'file' => $file]) : $content;
-
-        return self::load($content, $separator, $enclosure, $escape, $encoding);
+        return self::load(File::read($file), $separator, $enclosure, $escape, $encoding);
     }
 
     /**
@@ -148,7 +155,8 @@ final class Csv
      * @param string $escape Escape character (default: \).
      * @param string $encoding Output encoding (default: UTF-8).
      * @return string Generated CSV content.
-     * @throws RuntimeException If CSV generation fails.
+     * @throws RuntimeException If the encoding can not be converted or CSV
+     * generation fails.
      */
     public static function generate(
         array $data,
@@ -177,7 +185,15 @@ final class Csv
 
             // Convert encoding if needed.
             if ($encoding !== 'UTF-8') {
-                $content = mb_convert_encoding($content, $encoding, 'UTF-8');
+                try {
+                    $converted = mb_convert_encoding($content, $encoding, 'UTF-8');
+                } catch (ValueError) {
+                    $converted = false;
+                }
+                if ($converted === false) {
+                    throw new RuntimeException(['Failed to convert the CSV content from UTF-8 to {encoding}.', 'encoding' => $encoding]);
+                }
+                $content = $converted;
             }
 
             return $content;
@@ -232,7 +248,7 @@ final class Csv
      *
      * This method performs basic validation by:
      *
-     *   1. Checking if the file exists and is readable.
+     *   1. Checking if the path is a file and is readable.
      *   2. Attempting to parse the first few lines.
      *   3. Verifying consistent column count.
      *
@@ -250,7 +266,7 @@ final class Csv
         string $escape = '\\',
         int $sampleSize = 5
     ): bool {
-        if (!is_readable($file)) {
+        if (!is_file($file) || !is_readable($file)) {
             return false;
         }
 

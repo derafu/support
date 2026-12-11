@@ -13,7 +13,9 @@ declare(strict_types=1);
 namespace Derafu\TestsSupport\Csv;
 
 use Derafu\File\Directory;
+use Derafu\File\Exception\FileAccessException;
 use Derafu\Support\Csv;
+use League\Csv\Exception as CsvException;
 use LogicException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -369,6 +371,21 @@ class CsvTest extends TestCase
     }
 
     #[Test]
+    public function shouldNotValidateADirectory(): void
+    {
+        $this->assertFalse(Csv::validate($this->tempDir));
+    }
+
+    #[Test]
+    public function shouldNotReadADirectory(): void
+    {
+        $this->expectException(FileAccessException::class);
+        $this->expectExceptionMessage('The path is not a file: ' . $this->tempDir);
+
+        Csv::read($this->tempDir);
+    }
+
+    #[Test]
     public function shouldNotValidateAFileWithADifferentNumberOfColumnsInItsRows(): void
     {
         file_put_contents($this->tempDir . '/ragged.csv', "a;b\n1;2;3\n");
@@ -478,6 +495,9 @@ echo json_encode(["valid" => $valid, "deprecations" => $deprecations]);
         $this->assertContains('Content-Type: text/csv; charset=UTF-8', $headers);
         $this->assertContains('Content-Disposition: attachment; filename="data.csv"', $headers);
         $this->assertContains('Content-Length: 4', $headers);
+        $this->assertContains('Cache-Control: no-cache, no-store, must-revalidate', $headers);
+        $this->assertContains('Pragma: no-cache', $headers);
+        $this->assertContains('Expires: 0', $headers);
     }
 
     #[Test]
@@ -495,5 +515,67 @@ echo json_encode(["valid" => $valid, "deprecations" => $deprecations]);
         $output = (string) shell_exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' 2>&1');
 
         $this->assertSame("x\nHeaders have already been sent.", $output);
+    }
+
+    #[Test]
+    public function shouldLoadWithTheEnclosureThatIsGiven(): void
+    {
+        $this->assertSame([['a;b', 'c']], Csv::load("'a;b';c", enclosure: "'"));
+    }
+
+    #[Test]
+    public function shouldGenerateWithTheEnclosureThatIsGiven(): void
+    {
+        $this->assertSame("'a;b';c\n", Csv::generate([['a;b', 'c']], enclosure: "'"));
+    }
+
+    #[Test]
+    public function shouldValidateWithTheEnclosureThatIsGiven(): void
+    {
+        file_put_contents($this->tempDir . '/quoted.csv', "'a;b';c\n1;2\n");
+
+        $this->assertTrue(Csv::validate($this->tempDir . '/quoted.csv', enclosure: "'"));
+    }
+
+    #[Test]
+    public function shouldValidateAFileOfOneRow(): void
+    {
+        file_put_contents($this->tempDir . '/one.csv', "a;b\n");
+
+        $this->assertTrue(Csv::validate($this->tempDir . '/one.csv'));
+    }
+
+    #[Test]
+    public function shouldLookAtFiveRowsByDefault(): void
+    {
+        file_put_contents($this->tempDir . '/fifth.csv', "a;b\n1;2\n3;4\n5;6\n7;8;9\n");
+        file_put_contents($this->tempDir . '/sixth.csv', "a;b\n1;2\n3;4\n5;6\n7;8\n9;10;11\n");
+
+        $this->assertFalse(Csv::validate($this->tempDir . '/fifth.csv'));
+        $this->assertTrue(Csv::validate($this->tempDir . '/sixth.csv'));
+    }
+
+    #[Test]
+    public function shouldKeepTheErrorOfTheLibraryWhenTheContentCanNotBeLoaded(): void
+    {
+        try {
+            Csv::load('x', escape: 'ab');
+            $this->fail('The content was loaded.');
+        } catch (RuntimeException $e) {
+            $this->assertSame(0, $e->getCode());
+            $this->assertInstanceOf(CsvException::class, $e->getPrevious());
+        }
+    }
+
+    #[Test]
+    public function shouldKeepTheErrorOfTheLibraryWhenTheContentCanNotBeGenerated(): void
+    {
+        try {
+            Csv::generate([['x']], escape: 'ab');
+            $this->fail('The content was generated.');
+        } catch (RuntimeException $e) {
+            $this->assertSame(0, $e->getCode());
+            $this->assertInstanceOf(CsvException::class, $e->getPrevious());
+        }
     }
 }

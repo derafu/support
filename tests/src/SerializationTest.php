@@ -304,6 +304,43 @@ class SerializationTest extends TestCase
         $this->assertTrue(Serialization::isSerializable(new SleepFixture()));
         $this->assertFalse(Serialization::isSerializable(new SleepWithMissingPropertyFixture()));
     }
+
+    #[Test]
+    public function shouldLookAtWhatComesAfterAReferenceThatWasAlreadyLookedAt(): void
+    {
+        $stream = fopen('php://memory', 'r');
+        $shared = [1];
+        $value = [&$shared, &$shared, $stream];
+
+        $this->assertFalse(Serialization::isSerializable($value));
+
+        if (is_resource($stream)) {
+            fclose($stream);
+        }
+    }
+
+    #[Test]
+    public function shouldNotSearchAnObjectThatSerializesWithSleep(): void
+    {
+        // Its resource is not serialized: the method leaves it out.
+        $this->assertTrue(Serialization::isSerializable(new SleepWithoutTheResourceFixture()));
+    }
+
+    #[Test]
+    public function shouldSearchThePrivatePropertiesOfAnObject(): void
+    {
+        // PHP serializes a resource as 0 without saying anything.
+        $this->assertFalse(Serialization::isSerializable(new PrivateResourceFixture()));
+    }
+
+    #[Test]
+    public function shouldNotLeaveTheWarningOfPhpWhenItIsAsked(): void
+    {
+        error_clear_last();
+
+        $this->assertFalse(Serialization::isSerializable(new SleepWithMissingPropertyFixture()));
+        $this->assertNull(error_get_last());
+    }
 }
 
 /**
@@ -370,5 +407,55 @@ final class SleepWithMissingPropertyFixture
     public function __sleep(): array
     {
         return ['a', 'missing'];
+    }
+}
+
+/**
+ * An object whose `__sleep()` leaves out its resource.
+ */
+final class SleepWithoutTheResourceFixture
+{
+    public int $a = 1;
+
+    /** @var resource|false */
+    public $stream;
+
+    public function __construct()
+    {
+        $this->stream = fopen('php://memory', 'r');
+    }
+
+    public function __destruct()
+    {
+        if (is_resource($this->stream)) {
+            fclose($this->stream);
+        }
+    }
+
+    /** @return list<string> */
+    public function __sleep(): array
+    {
+        return ['a'];
+    }
+}
+
+/**
+ * An object with a resource in a private property.
+ */
+final class PrivateResourceFixture
+{
+    /** @var resource|false */
+    private $stream;
+
+    public function __construct()
+    {
+        $this->stream = fopen('php://memory', 'r');
+    }
+
+    public function __destruct()
+    {
+        if (is_resource($this->stream)) {
+            fclose($this->stream);
+        }
     }
 }

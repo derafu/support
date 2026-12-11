@@ -16,7 +16,6 @@ use ArrayObject;
 use Closure;
 use Derafu\File\Directory;
 use Derafu\Support\Csv;
-use Derafu\Support\Date;
 use Derafu\Support\Factory;
 use Derafu\Support\Hydrator;
 use Derafu\Support\Str;
@@ -34,7 +33,6 @@ use Throwable;
  * kind as before and saying the same.
  */
 #[CoversClass(Csv::class)]
-#[CoversClass(Date::class)]
 #[CoversClass(Factory::class)]
 #[CoversClass(Hydrator::class)]
 #[CoversClass(Str::class)]
@@ -64,7 +62,17 @@ final class TranslatableErrorsTest extends TestCase
             'Csv::read of a file that does not exist' => [
                 fn () => Csv::read('/no/such.csv'),
                 RuntimeException::class,
-                'Cannot read file: /no/such.csv',
+                'The file does not exist: /no/such.csv',
+            ],
+            'Csv::load with an encoding that does not exist' => [
+                fn () => Csv::load('x', encoding: 'NOPE'),
+                RuntimeException::class,
+                'Failed to convert the CSV content from NOPE to UTF-8.',
+            ],
+            'Csv::generate with an encoding that does not exist' => [
+                fn () => Csv::generate([['x']], encoding: 'NOPE'),
+                RuntimeException::class,
+                'Failed to convert the CSV content from UTF-8 to NOPE.',
             ],
             'Csv::write in a directory that can not be used' => [
                 fn () => Csv::write([], '/no/dir/file.csv'),
@@ -80,26 +88,6 @@ final class TranslatableErrorsTest extends TestCase
                 fn () => Csv::generate([[1]], ';', '"', 'ab'),
                 RuntimeException::class,
                 'Failed to generate CSV: League\Csv\AbstractCsv::setEscape() expects escape to be a single character or an empty string; `ab` given.',
-            ],
-            'Date::formatPeriodSpanish' => [
-                fn () => Date::formatPeriodSpanish(202413),
-                InvalidArgumentException::class,
-                'Invalid month in period: 202413',
-            ],
-            'Date::periodToCarbon' => [
-                fn () => Date::periodToCarbon(202413),
-                InvalidArgumentException::class,
-                'Invalid month in period: 202413',
-            ],
-            'Date::nextDate' => [
-                fn () => Date::nextDate('2024-01-01', 'X'),
-                InvalidArgumentException::class,
-                'Invalid time unit: X',
-            ],
-            'Date::previousDate' => [
-                fn () => Date::previousDate('2024-01-01', 'X'),
-                InvalidArgumentException::class,
-                'Invalid time unit: X',
             ],
             'Str::format with an unknown style' => [
                 fn () => Str::format('x', [], 'nope'),
